@@ -1,0 +1,51 @@
+name: testimonial.to videos to Drive and Sheet
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print only, change nothing"
+        type: boolean
+        default: true
+      since:
+        description: "Start time (ISO 8601). Needed on the first live run."
+        required: false
+
+concurrency: testimonial-drive
+
+permissions:
+  contents: write   # commits state/done.json so the next run skips handled videos
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: testimonial-drive
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Sync
+        env:
+          TESTIMONIAL_API_KEYS: ${{ secrets.TESTIMONIAL_API_KEYS }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.TESTIMONIAL_DRY_RUN }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          if [ -z "$TESTIMONIAL_API_KEYS" ]; then echo "TESTIMONIAL_API_KEYS not set yet; skipping"; exit 0; fi
+          args=""
+          [ "$DRY_RUN" != "false" ] && args="$args --dry-run"
+          [ -n "$SINCE" ] && args="$args --since $SINCE"
+          python sync.py $args
+      - name: Save state
+        run: |
+          git config user.name "testimonial-drive bot"
+          git config user.email "actions@github.com"
+          git pull --rebase --autostash || true
+          git add state/
+          git diff --cached --quiet || (git commit -m "Update testimonial sync state" && git push)
