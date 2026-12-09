@@ -1,0 +1,53 @@
+name: Typeform to Sheets (Member Spotlight, Graduation)
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print only, change nothing"
+        type: boolean
+        default: true
+      since:
+        description: "Start time (ISO 8601). Needed on the first live run."
+        required: false
+
+concurrency: typeform-sheets
+
+permissions:
+  contents: write   # commits state/*.json so the next run skips handled responses
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typeform-sheets
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Sync
+        env:
+          TYPEFORM_TOKEN: ${{ secrets.TYPEFORM_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          BRANDFOLDER_API_KEY: ${{ secrets.BRANDFOLDER_API_KEY }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.TYPEFORM_DRY_RUN }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          if [ -z "$TYPEFORM_TOKEN" ]; then echo "TYPEFORM_TOKEN not set yet; skipping"; exit 0; fi
+          args="--form all"
+          [ "$DRY_RUN" != "false" ] && args="$args --dry-run"
+          [ -n "$SINCE" ] && args="$args --since $SINCE"
+          python sync.py $args
+      - name: Save state
+        run: |
+          git config user.name "typeform-sheets bot"
+          git config user.email "actions@github.com"
+          git pull --rebase --autostash || true
+          git add state/
+          git diff --cached --quiet || (git commit -m "Update Typeform sync state" && git push)
