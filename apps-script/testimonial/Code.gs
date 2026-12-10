@@ -39,6 +39,15 @@ function resetState() {
   log_('State cleared');
 }
 
+/** Run right after turning the zap off: starts live mode from this moment. */
+function goLive() {
+  var p = PropertiesService.getScriptProperties();
+  var now = new Date().toISOString();
+  p.setProperty('SINCE', now);
+  p.setProperty('DRY_RUN', 'false');
+  log_('Live from ' + now);
+}
+
 function sync() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
