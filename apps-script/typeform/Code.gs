@@ -96,6 +96,12 @@ function checkKeys() {
                                    : 'Brandfolder FAILED: HTTP ' + b.getResponseCode());
 }
 
+/** Sends one test DM to the first Member Spotlight recipient (Michael). */
+function testDm() {
+  slackDm_([FORMS.member_spotlight.slackUsers[0]], 'Test from the Typeform to Sheet Apps Script. No action needed.');
+  log_('Test DM sent to ' + FORMS.member_spotlight.slackUsers[0] + ' (a failure would be logged above)');
+}
+
 function sync() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
